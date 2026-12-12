@@ -171,18 +171,33 @@ is retried a few times before signalling CLIPBOARD-UNAVAILABLE."
                  (cffi:mem-ref source :uint8 index)))
       (cffi:foreign-funcall "GlobalUnlock" :pointer handle :boolean))))
 
-(defun win32-publish (format handle)
-  "Make HANDLE the clipboard's FORMAT content, freeing it when the system refuses."
-  (win32-call-with-open-clipboard
-   (lambda ()
-     (cffi:foreign-funcall "EmptyClipboard" :boolean)
-     (when (cffi:null-pointer-p
-            (cffi:foreign-funcall "SetClipboardData"
-                                  :unsigned-int format
-                                  :pointer      handle
-                                  :pointer))
-       (cffi:foreign-funcall "GlobalFree" :pointer handle :pointer)
-       (error 'clipboard-unavailable :reason "SetClipboardData failed")))))
+(defun win32-free-global (handle)
+  "Release HANDLE if publication did not transfer ownership to the system."
+  (cffi:foreign-funcall "GlobalFree" :pointer handle :pointer))
+
+(defun win32-set-data (format handle)
+  "Transfer HANDLE to the open clipboard or signal CLIPBOARD-UNAVAILABLE."
+  (unless (cffi:foreign-funcall "EmptyClipboard" :boolean)
+    (error 'clipboard-unavailable :reason "EmptyClipboard failed"))
+  (when (cffi:null-pointer-p
+         (cffi:foreign-funcall "SetClipboardData"
+                               :unsigned-int format
+                               :pointer      handle
+                               :pointer))
+    (error 'clipboard-unavailable :reason "SetClipboardData failed")))
+
+(defun win32-publish (format source size)
+  "Copy SIZE bytes from SOURCE and own the copy until SetClipboardData succeeds."
+  (let ((handle (win32-allocate-global (max 1 size))))
+    (unwind-protect
+         (progn
+           (win32-fill-global handle source size)
+           (win32-call-with-open-clipboard
+            (lambda ()
+              (win32-set-data format handle)
+              (setf handle nil))))
+      (when handle
+        (win32-free-global handle)))))
 
 (defmethod backend-set ((backend windows-backend) data mime-type)
   "Write text as CF_UNICODETEXT, or octets under the format carrying MIME-TYPE."
@@ -192,15 +207,11 @@ is retried a few times before signalling CLIPBOARD-UNAVAILABLE."
         (multiple-value-bind (source size)
             (cffi:foreign-string-alloc data :encoding :utf-16le)
           (unwind-protect
-               (let ((handle (win32-allocate-global size)))
-                 (win32-fill-global handle source size)
-                 (win32-publish format handle))
+               (win32-publish format source size)
             (cffi:foreign-string-free source)))
         (let ((size (length data)))
           (cffi:with-foreign-object (source :uint8 (max 1 size))
             (dotimes (index size)
               (setf (cffi:mem-ref source :uint8 index) (aref data index)))
-            (let ((handle (win32-allocate-global (max 1 size))))
-              (win32-fill-global handle source size)
-              (win32-publish format handle)))))
+            (win32-publish format source size))))
     data))

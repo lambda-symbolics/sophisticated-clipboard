@@ -126,6 +126,46 @@
         (is (string= sample (clipboard-text))))
       (skip "no clipboard backend is reachable from this process")))
 
+(defun call-with-replacements (replacements function)
+  "Run FUNCTION with temporary function definitions during a serial test."
+  (let ((saved (loop for (name . nil) in replacements collect (cons name (fdefinition name)))))
+    (unwind-protect
+         (progn
+           (loop for (name . replacement) in replacements do (setf (fdefinition name) replacement))
+           (funcall function))
+      (loop for (name . original) in saved do (setf (fdefinition name) original)))))
+
+#+os-windows
+(test windows-clipboard-ownership
+  (dolist (failure '(:lock :open :publish :close nil))
+    (let ((freed nil))
+      (flet ((step-or-fail (stage)
+               (when (eq stage failure)
+                 (error 'clipboard-unavailable))))
+        (call-with-replacements
+         (list (cons 'sophisticated-clipboard::win32-allocate-global (constantly :block))
+               (cons 'sophisticated-clipboard::win32-fill-global
+                     (lambda (handle source size)
+                       (declare (ignore handle source size))
+                       (step-or-fail :lock)))
+               (cons 'sophisticated-clipboard::win32-call-with-open-clipboard
+                     (lambda (function)
+                       (step-or-fail :open)
+                       (funcall function)
+                       (step-or-fail :close)))
+               (cons 'sophisticated-clipboard::win32-set-data
+                     (lambda (format handle)
+                       (declare (ignore format handle))
+                       (step-or-fail :publish)))
+               (cons 'sophisticated-clipboard::win32-free-global
+                     (lambda (handle) (push handle freed))))
+         (lambda ()
+           (let ((backend (make-instance 'sophisticated-clipboard:windows-backend)))
+             (if failure
+                 (signals clipboard-unavailable (setf (clipboard-text backend) "sample"))
+                 (is (equal "sample" (setf (clipboard-text backend) "sample"))))
+             (is (equal (when (member failure '(:lock :open :publish)) '(:block)) freed)))))))))
+
 (test live-octet-round-trip
   (if (clipboard-available-p)
       (let ((octets  (make-array 300 :element-type '(unsigned-byte 8)))
