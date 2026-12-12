@@ -68,11 +68,18 @@
               *x11-meta-targets*
               :test #'string=)))
     (:xsel
-     (let ((text (run-text-command '("xsel" "--clipboard" "--output")
-                                   :failure-value "")))
-       (and (plusp (length text))
-            (mapcar #'make-clipboard-type
-                    '("UTF8_STRING" "text/plain;charset=utf-8" "text/plain")))))))
+     (when (backend-text backend)
+       (mapcar #'make-clipboard-type
+               '("UTF8_STRING" "text/plain;charset=utf-8" "text/plain"))))))
+
+(defmethod backend-text ((backend x11-backend))
+  "Read xsel's sole text selection once. Only xclip can negotiate targets."
+  (ecase (x11-backend-tool backend)
+    (:xclip
+     (call-next-method))
+    (:xsel
+     (let ((text (backend-get backend "UTF8_STRING")))
+       (and (plusp (length text)) text)))))
 
 (defmethod backend-get ((backend x11-backend) mime-type)
   "Read MIME-TYPE from the CLIPBOARD selection."

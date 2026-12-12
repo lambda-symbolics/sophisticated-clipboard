@@ -187,6 +187,19 @@
          (is (equal "hi" (backend-get backend "text/plain")))
          (is (equal "<b>hi</b>" (backend-get backend "text/html"))))))))
 
+(test xsel-single-read
+  (let ((backend (make-instance 'x11-backend :tool :xsel)))
+    (dolist (sample '("single-use" "" nil))
+      (let ((calls 0))
+        (call-with-replacements
+         (list (cons 'sophisticated-clipboard::run-text-command
+                     (lambda (command &key failure-value)
+                       (is (equal '("xsel" "--clipboard" "--output") command))
+                       (if (= (incf calls) 1) sample failure-value))))
+         (lambda ()
+           (is (equal (and (plusp (length sample)) sample) (clipboard-text backend)))
+           (is (= 1 calls))))))))
+
 (test live-octet-round-trip
   (if (clipboard-available-p)
       (let ((octets  (make-array 300 :element-type '(unsigned-byte 8)))
