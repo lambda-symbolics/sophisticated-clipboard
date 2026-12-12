@@ -200,20 +200,34 @@
            (is (equal (and (plusp (length sample)) sample) (clipboard-text backend)))
            (is (= 1 calls))))))))
 
+(defun darwin-png-round-trip (backend)
+  "Check the PNG signature and one-pixel dimensions after pasteboard coercion."
+  (let ((png (cl-base64:base64-string-to-usb8-array
+              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")))
+    (sophisticated-clipboard:clipboard-set png "image/png" backend)
+    (let ((result (sophisticated-clipboard:clipboard-get "image/png" backend)))
+      (is (and (> (length result) 33) (equalp (subseq png 0 24) (subseq result 0 24)))))))
+
+(test darwin-unsupported-octets
+  (let ((backend (make-instance 'darwin-backend)))
+    (signals clipboard-unsupported-type
+      (backend-set backend (make-array 1 :element-type '(unsigned-byte 8)) "application/octet-stream"))))
+
 (test live-octet-round-trip
   (if (clipboard-available-p)
-      (let ((octets  (make-array 300 :element-type '(unsigned-byte 8)))
-            (backend (sophisticated-clipboard:clipboard-detect-backend)))
-        (dotimes (index 300)
-          (setf (aref octets index) (mod (* index 7) 256)))
-        (if (and (typep backend 'x11-backend)
-                 (eq :xsel (x11-backend-tool backend)))
-            (skip "xsel carries text only")
-            (progn
-              (sophisticated-clipboard:clipboard-set octets "application/octet-stream")
-              (is (equalp octets
-                          (sophisticated-clipboard:clipboard-get
-                           "application/octet-stream"))))))
+      (let ((backend (clipboard-detect-backend)))
+        (cond
+          ((and (typep backend 'x11-backend) (eq :xsel (x11-backend-tool backend)))
+           (skip "xsel carries text only"))
+          ((typep backend 'darwin-backend)
+           (darwin-png-round-trip backend))
+          (t
+           (let ((octets (make-array 300 :element-type '(unsigned-byte 8)))
+                 (type   "application/octet-stream"))
+             (dotimes (index 300)
+               (setf (aref octets index) (mod (* index 7) 256)))
+             (sophisticated-clipboard:clipboard-set octets type backend)
+             (is (equalp octets (sophisticated-clipboard:clipboard-get type backend)))))))
       (skip "no clipboard backend is reachable from this process")))
 
 (test rejects-wrong-data
