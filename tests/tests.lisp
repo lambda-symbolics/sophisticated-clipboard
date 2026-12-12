@@ -166,6 +166,27 @@
                  (is (equal "sample" (setf (clipboard-text backend) "sample"))))
              (is (equal (when (member failure '(:lock :open :publish)) '(:block)) freed)))))))))
 
+(test structured-text-transfer
+  (let ((writes nil))
+    (call-with-replacements
+     (list (cons 'sophisticated-clipboard::run-text-command
+                 (lambda (command &key failure-value)
+                   (declare (ignore failure-value))
+                   (if (member "text/html" command :test #'string=) "<b>hi</b>" "hi")))
+           (cons 'sophisticated-clipboard::run-feeding-command
+                 (lambda (command data) (push (list command data) writes))))
+     (lambda ()
+       (dolist (backend (list (make-instance 'darwin-backend)
+                              (make-instance 'x11-backend :tool :xsel)
+                              #+os-windows (make-instance 'sophisticated-clipboard:windows-backend)))
+         (dolist (type '("text/html" "text/rtf" "text/uri-list"))
+           (signals clipboard-unsupported-type (backend-get backend type))
+           (signals clipboard-unsupported-type (backend-set backend "hi" type))))
+       (is (null writes))
+       (let ((backend (make-instance 'x11-backend :tool :xclip)))
+         (is (equal "hi" (backend-get backend "text/plain")))
+         (is (equal "<b>hi</b>" (backend-get backend "text/html"))))))))
+
 (test live-octet-round-trip
   (if (clipboard-available-p)
       (let ((octets  (make-array 300 :element-type '(unsigned-byte 8)))

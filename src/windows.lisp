@@ -59,13 +59,15 @@ is retried a few times before signalling CLIPBOARD-UNAVAILABLE."
                         :string name
                         :unsigned-int))
 
-(defun win32-format-identifier (mime-type)
+(defun win32-format-identifier (backend mime-type)
   "Return the Windows clipboard format carrying MIME-TYPE."
   (let ((entry (rest (assoc mime-type *win32-registered-format-names*
                             :test #'string=))))
     (cond
-      ((text-mime-type-p mime-type)
+      ((plain-text-type-p mime-type)
        *win32-cf-unicodetext*)
+      ((text-mime-type-p mime-type)
+       (unsupported-type backend mime-type))
       ((eq entry :dib)
        *win32-cf-dib*)
       ((eq entry :dibv5)
@@ -139,7 +141,7 @@ is retried a few times before signalling CLIPBOARD-UNAVAILABLE."
 
 (defmethod backend-get ((backend windows-backend) mime-type)
   "Read MIME-TYPE as UTF-16 text or as the raw bytes of its format."
-  (let ((format (win32-format-identifier mime-type)))
+  (let ((format (win32-format-identifier backend mime-type)))
     (win32-call-with-open-clipboard
      (lambda ()
        (let ((handle (cffi:foreign-funcall "GetClipboardData"
@@ -202,7 +204,7 @@ is retried a few times before signalling CLIPBOARD-UNAVAILABLE."
 (defmethod backend-set ((backend windows-backend) data mime-type)
   "Write text as CF_UNICODETEXT, or octets under the format carrying MIME-TYPE."
   (check-clipboard-data data mime-type)
-  (let ((format (win32-format-identifier mime-type)))
+  (let ((format (win32-format-identifier backend mime-type)))
     (if (stringp data)
         (multiple-value-bind (source size)
             (cffi:foreign-string-alloc data :encoding :utf-16le)

@@ -75,7 +75,7 @@ without a known MIME type are returned by their AppleScript name."
 (defmethod backend-get ((backend darwin-backend) mime-type)
   "Read text through pbpaste, or an image through an AppleScript coercion."
   (cond
-    ((text-mime-type-p mime-type)
+    ((plain-text-type-p mime-type)
      (let ((text (run-text-command '("pbpaste") :failure-value nil)))
        (and text (plusp (length text)) text)))
     (t
@@ -101,7 +101,7 @@ without a known MIME type are returned by their AppleScript name."
   "Write text through pbcopy, or an image through an AppleScript coercion."
   (check-clipboard-data data mime-type)
   (cond
-    ((text-mime-type-p mime-type)
+    ((plain-text-type-p mime-type)
      (run-feeding-command '("pbcopy") data))
     (t
      (let ((class (darwin-image-class backend mime-type)))

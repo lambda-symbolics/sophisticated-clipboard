@@ -83,7 +83,7 @@
            (run-text-command command :failure-value nil)
            (run-octet-command command :failure-value nil))))
     (:xsel
-     (unless (text-mime-type-p mime-type)
+     (unless (plain-text-type-p mime-type)
        (unsupported-type backend mime-type))
      (run-text-command '("xsel" "--clipboard" "--output") :failure-value nil))))
 
@@ -96,6 +96,6 @@
       (list "xclip" "-selection" "clipboard" "-target" mime-type "-in")
       data))
     (:xsel
-     (unless (text-mime-type-p mime-type)
+     (unless (plain-text-type-p mime-type)
        (unsupported-type backend mime-type))
      (run-feeding-command '("xsel" "--clipboard" "--input") data))))

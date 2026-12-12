@@ -26,6 +26,11 @@
   '("STRING" "TEXT" "UTF8_STRING" "COMPOUND_TEXT" "text")
   "X11 selection targets that carry plain text.")
 
+(defun plain-text-type-p (type-string)
+  "Return true for plain text and its X11 aliases, excluding structured text."
+  (or (member type-string *x11-text-targets* :test #'string=)
+      (string= "text/plain" type-string :end2 (position #\; type-string))))
+
 (defun text-mime-type-p (type-string)
   "Return true when TYPE-STRING names plain or structured text."
   (or (member type-string *x11-text-targets* :test #'string=)

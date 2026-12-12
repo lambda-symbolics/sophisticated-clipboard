@@ -40,7 +40,7 @@ writes: terminals do not report their clipboard back reliably."))
 (defmethod backend-set ((backend terminal-backend) data mime-type)
   "Send text DATA to the terminal, signalling CLIPBOARD-UNAVAILABLE when no terminal took it."
   (check-clipboard-data data mime-type)
-  (unless (text-mime-type-p mime-type)
+  (unless (plain-text-type-p mime-type)
     (unsupported-type backend mime-type))
   (unless (funcall (terminal-backend-writer backend)
                    (terminal-clipboard-sequence

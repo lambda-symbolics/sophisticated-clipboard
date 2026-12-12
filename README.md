@@ -32,6 +32,11 @@ Text types take and return strings; every other type takes and returns an
 octet vector. `clipboard-has-type-p` answers whether a type is on offer, and
 `clipboard-image` reads the first image type, preferring PNG.
 
+For structured text such as `text/html`, use Wayland or `xclip`. On macOS
+and Windows you can list these formats when present, but transferring them
+signals `clipboard-unsupported-type`. The `xsel` and terminal routes also
+support only plain text.
+
 ## Backends
 
 A backend is detected on every call unless `*clipboard-backend*` is bound.
